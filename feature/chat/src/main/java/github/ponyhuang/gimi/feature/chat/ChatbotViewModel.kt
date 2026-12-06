@@ -280,13 +280,18 @@ class ChatbotViewModel @Inject constructor(
     private fun templateIdOf(selection: ModelSelection?): String? =
         selection?.let { value -> instances.firstOrNull { it.id == value.instanceId }?.templateId }
 
-    private fun firstSelection(): ModelSelection? = instances.firstNotNullOfOrNull { instance ->
-        instance.connections.firstNotNullOfOrNull { connection ->
-            connection.models.firstOrNull {
-                instance.templateId != "openai" || it.id != OPENAI_CHATBOT_SEARCH_MODEL
-            }?.let { ModelSelection(instance.id, connection.id, it.id) }
+    /**
+     * 补选默认模型：与界面选择器同一套「已配置可聊天」规则（实例启用 + 对话连接凭据非空 +
+     * 存在可对话模型）。旧实现只取第一个实例的第一个模型，可能补选到没配凭据或非对话的模型，
+     * 发送时连接解析失败并误报成「请先在模型服务中配置并启用聊天模型」。
+     */
+    private fun firstSelection(): ModelSelection? = instances
+        .filter { it.isConfiguredForChat() }
+        .flatMap { instance -> instance.chatRows() }
+        .firstOrNull { row ->
+            row.instance.templateId != "openai" || row.model.id != OPENAI_CHATBOT_SEARCH_MODEL
         }
-    }
+        ?.let { row -> ModelSelection(row.instance.id, row.connection.id, row.model.id) }
 
     /** 目录实例可能在会话创建之后才到达：补选默认模型时按厂商重播工具默认勾选。 */
     private suspend fun assignInitialModel() {
@@ -367,14 +372,22 @@ class ChatbotViewModel @Inject constructor(
                     loadActive()
                 }
                 is ChatbotAction.SelectModel -> {
-                    val current = selection ?: return@operation
                     val id = activeId ?: return@operation
-                    if (runs[id]?.isActive == true) return@operation
+                    // 生成中不允许换模型：必须明确提示，不能静默丢弃用户的选择。
+                    if (runs[id]?.isActive == true) {
+                        notify(ChatbotNotice.SEND_BUSY)
+                        return@operation
+                    }
+                    val current = selection
+                    // 已提交首条消息即锁定：换模型须新建会话，同模型换实例保持不变。
+                    // 尚未补选出模型（current 为 null）时不存在锁定，直接应用用户的选择；
+                    // 旧实现此时直接 return，界面却显示着回退模型，用户看到的就是「点了没反应」。
+                    val lockedModelId = current?.modelId?.takeIf { messages.isNotEmpty() }
                     when {
-                        // 已提交首条消息即锁定：换模型须新建会话，同模型换实例保持不变。
-                        messages.isNotEmpty() && ChatbotRules.requiresNewConversation(current.modelId, action.selection.modelId) ->
+                        lockedModelId != null &&
+                            ChatbotRules.requiresNewConversation(lockedModelId, action.selection.modelId) ->
                             createSession(action.selection)
-                        messages.isNotEmpty() -> Unit
+                        lockedModelId != null -> Unit
                         else -> {
                             // 换模型即弃当前草稿的在途上传：附件随后按新厂商重建。
                             fileUploads.clear(drafts[id]?.attachments.orEmpty().map(DraftAttachment::reference))
@@ -441,6 +454,15 @@ class ChatbotViewModel @Inject constructor(
     }
 
     fun send(text: String, attachments: List<DraftAttachment>, onResult: (ChatSubmissionResult) -> Unit) {
+        if (selection == null && activeId != null) {
+            // 目录晚于会话到达时补选可能被跳过：发送前兜底补选一次，
+            // 避免把「尚未补选」误报成「请先在模型服务中配置并启用聊天模型」。
+            viewModelScope.launch {
+                operation { assignInitialModel() }
+                launchRun(text, attachments, submission = ChatSubmission(onResult))
+            }
+            return
+        }
         launchRun(text, attachments, submission = ChatSubmission(onResult))
     }
 
@@ -586,8 +608,18 @@ class ChatbotViewModel @Inject constructor(
     /** 发送与候选列表采用同一协议规则。 */
     private fun requireChatbotConnection(selection: ModelSelection?) {
         val connection = selection?.let { catalog.resolveConnection(it) }
-            ?: throw ChatbotRunException(ChatbotRunFailure.CONFIGURATION)
+        if (connection == null) {
+            // 解析失败的三种原因（实例停用 / 凭据为空 / 模型已移除）都归为配置问题；
+            // 日志只记选择三元组、不记凭据，便于对照模型服务排查。
+            Log.w(
+                TAG,
+                "Chatbot 模型不可用：instance=${selection?.instanceId}, " +
+                    "connection=${selection?.connectionId}, model=${selection?.modelId}",
+            )
+            throw ChatbotRunException(ChatbotRunFailure.CONFIGURATION)
+        }
         if (!supportsChatbotProtocol(templateIdOf(selection), connection.protocol)) {
+            Log.w(TAG, "Chatbot 协议不受支持：template=${templateIdOf(selection)}, protocol=${connection.protocol}")
             throw ChatbotRunException(ChatbotRunFailure.CONFIGURATION)
         }
     }

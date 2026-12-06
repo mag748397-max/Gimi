@@ -36,6 +36,7 @@ internal fun ChatbotRouteContent(
     val uriHandler = LocalUriHandler.current
     val sourceOpenFailed = stringResource(R.string.chat_web_citations_open_failed)
     val configure = stringResource(R.string.chat_notice_configure_chat_model)
+    val switchBlocked = stringResource(R.string.chat_notice_model_switch_blocked)
     val sendBusy = stringResource(R.string.chatbot_send_busy)
     val protected = stringResource(R.string.chat_drawer_current_session_protected)
     val operationFailed = stringResource(R.string.chatbot_operation_failed)
@@ -106,7 +107,7 @@ internal fun ChatbotRouteContent(
         onToggleTimeline = viewModel::toggleTimeline,
         onToolConfirmation = {}, onToolConfirmationAlwaysAllow = {}, onFullAccessChange = {},
         onSelectModel = { viewModel.onAction(ChatbotAction.SelectModel(it)) },
-        onModelSwitchBlocked = { Toast.makeText(context, configure, Toast.LENGTH_SHORT).show() },
+        onModelSwitchBlocked = { Toast.makeText(context, switchBlocked, Toast.LENGTH_SHORT).show() },
         onOpenDrawer = onOpenDrawer,
         onConfigureModels = onConfigureModels,
         onNewConversation = { viewModel.onAction(ChatbotAction.NewConversation) },
