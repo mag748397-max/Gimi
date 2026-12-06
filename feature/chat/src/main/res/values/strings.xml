@@ -499,6 +499,8 @@
     <string name="chatbot_interrupted">生成已中断，可重试</string>
     <string name="chatbot_voice_interrupted">语音回复未完成，请重新发起语音输入</string>
     <string name="chatbot_model_switch_new_conversation">选择其他模型将新建会话</string>
+    <string name="chatbot_web_search_unavailable_notice">当前模型所在服务的协议不支持联网搜索，Chatbot 将以普通对话运行。</string>
+    <string name="chatbot_web_search_unavailable_row">不支持联网搜索</string>
     <string name="voice_prompt_preset_copy">复制为自建角色</string>
     <string name="voice_prompt_preset_description">简介</string>
     <string name="voice_role_management_note">创建与管理可供 Chatbot 会话选择的角色。</string>

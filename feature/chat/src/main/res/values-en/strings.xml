@@ -488,6 +488,8 @@
     <string name="chatbot_interrupted">Generation was interrupted. You can retry.</string>
     <string name="chatbot_voice_interrupted">The voice reply was interrupted. Please speak again in voice mode.</string>
     <string name="chatbot_model_switch_new_conversation">Choosing another model starts a new conversation</string>
+    <string name="chatbot_web_search_unavailable_notice">This service\'s protocol does not support web search, so Chatbot runs as a plain chat.</string>
+    <string name="chatbot_web_search_unavailable_row">No web search</string>
     <string name="voice_prompt_preset_copy">Copy to a custom role</string>
     <string name="voice_prompt_preset_description">Description</string>
     <string name="voice_role_management_note">Create and manage roles for Chatbot conversations.</string>

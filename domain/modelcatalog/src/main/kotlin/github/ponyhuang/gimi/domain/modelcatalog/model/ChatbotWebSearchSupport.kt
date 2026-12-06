@@ -23,3 +23,29 @@ fun supportsChatbotProtocol(templateId: String?, protocol: ApiProtocol): Boolean
     protocol == ApiProtocol.Anthropic ||
         protocol == ApiProtocol.OpenaiChatcompletions ||
         protocol == ApiProtocol.Gemini
+
+/**
+ * Chatbot 在该选择下是否具备厂商原生联网检索。
+ *
+ * 与运行时（`ChatbotOfficialToolset` + `AgentLLMModelFactory`）的两条来源保持一致：
+ * 1. 模板声明了 Chatbot 检索工具（[CHATBOT_WEB_SEARCH_TOOL_IDS]）且协议门控通过
+ *    （`supportedToolIds`）——典型是 Anthropic Messages；
+ * 2. openai 模板 + Chat Completions + [OPENAI_CHATBOT_SEARCH_MODEL] 这个 always-on search 专有模型
+ *    （`AgentLLMModelFactory` 会为它装配 `webSearch = true`，不走工具声明）。
+ *
+ * 其余组合（例如自建中转的 OpenAI 兼容服务）下 Chatbot 没有联网搜索，只是普通对话。
+ * 放开协议白名单后这类组合能进 Chatbot，界面必须**明确告知**这个代价，而不是静默降级。
+ */
+fun OfficialToolSupport.chatbotWebSearchAvailable(
+    templateId: String?,
+    protocol: ApiProtocol,
+    modelId: String,
+): Boolean {
+    val template = templateId ?: return false
+    if (template == "openai" && protocol == ApiProtocol.OpenaiChatcompletions) {
+        return modelId == OPENAI_CHATBOT_SEARCH_MODEL
+    }
+    val declared = CHATBOT_WEB_SEARCH_TOOL_IDS[template].orEmpty()
+    if (declared.isEmpty()) return false
+    return (declared intersect supportedToolIds(template, protocol)).isNotEmpty()
+}

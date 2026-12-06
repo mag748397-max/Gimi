@@ -45,8 +45,10 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ModelCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.Model
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceInstance
+import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolSupport
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnection
+import github.ponyhuang.gimi.domain.modelcatalog.model.chatbotWebSearchAvailable
 import github.ponyhuang.gimi.ui.settings.llmmodel.LLMModelServiceIcon
 import github.ponyhuang.gimi.ui.theme.GimiTheme
 
@@ -222,6 +224,21 @@ fun ModelTitleAndPicker(
         }
     }
     var showModelPicker by remember { mutableStateOf(false) }
+    // Chatbot 模式（indicateAlwaysOnSearch 由 chatMode == CHATBOT 传入）：厂商原生联网检索按
+    // 「模板 + 协议 + 模型」门控，没有就明确标注，避免用户换过去后以为联网搜索坏了。
+    // 目录是纯静态声明、无 IO，这里直接实例化即可，不必为它改宿主注入链。
+    val officialToolSupport = remember { OfficialToolSupport() }
+    val webSearchSupported: ((EnabledModelRow) -> Boolean)? = if (indicateAlwaysOnSearch) {
+        { row ->
+            officialToolSupport.chatbotWebSearchAvailable(
+                row.instance.templateId,
+                row.connection.protocol,
+                row.model.id,
+            )
+        }
+    } else {
+        null
+    }
     // OpenAI Chat Completions 协议不支持推理强度；未解析出模型时按不支持处理。
     val reasoningSupported = displayedModel?.connection?.protocol != ApiProtocol.OpenaiChatcompletions
     // chip 上的思考强度标签：思考开启且当前协议支持时显示档位名，否则省略。
@@ -290,6 +307,7 @@ fun ModelTitleAndPicker(
             onThinkingEnabledChange = onThinkingEnabledChange,
             lockedVendor = lockedVendor,
             modelSwitchCreatesNewSession = modelSwitchCreatesNewSession,
+            webSearchSupported = webSearchSupported,
         )
     }
 }

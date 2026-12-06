@@ -97,9 +97,23 @@ internal fun ChatModelPickerSheet(
     /** 会话因包含厂商 file 引用附件而锁定的厂商模板 ID；null 表示未锁定。 */
     lockedVendor: String? = null,
     modelSwitchCreatesNewSession: Boolean = false,
+    /** Chatbot 模式下该行是否具备厂商原生联网搜索；null 表示非 Chatbot，不做任何标注。 */
+    webSearchSupported: ((EnabledModelRow) -> Boolean)? = null,
 ) {
     var selectedServiceId by rememberSaveable { mutableStateOf<String?>(null) }
     val page = selectedServiceId?.let { ModelPickerPage.Service(it) } ?: ModelPickerPage.Providers
+    // 标题备注跟着当前选中行走：选中的模型没有联网搜索时当场说明，
+    // 而不是让用户发完消息才发现搜不了。二级页由行级标注承担同样的信息。
+    val selectedRow = selection?.let { target ->
+        options.firstOrNull {
+            it.instance.id == target.instanceId &&
+                it.connection.id == target.connectionId &&
+                it.model.id == target.modelId
+        }
+    }
+    val showWebSearchNotice = webSearchSupported != null &&
+        selectedRow != null &&
+        !webSearchSupported(selectedRow)
 
     PreferenceStyleScope(PreferenceStyle.Compact) {
         GimiSheetBase(
@@ -122,6 +136,7 @@ internal fun ChatModelPickerSheet(
                         },
                         // 备注跟着当前模型协议走：一级页标题下说明为何没有思考强度控件。
                         showReasoningNotice = !reasoningSupported,
+                        showWebSearchNotice = showWebSearchNotice,
                         modelSwitchCreatesNewSession = modelSwitchCreatesNewSession,
                         onBack = { selectedServiceId = null },
                         onDismiss = onDismiss,
@@ -155,6 +170,7 @@ internal fun ChatModelPickerSheet(
                     onThinkingEnabledChange = onThinkingEnabledChange,
                     onSelectService = { selectedServiceId = it },
                     lockedVendor = lockedVendor,
+                    webSearchSupported = webSearchSupported,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -173,6 +189,7 @@ private fun ChatModelPickerTitle(
     serviceId: String?,
     serviceName: String?,
     showReasoningNotice: Boolean,
+    showWebSearchNotice: Boolean = false,
     modelSwitchCreatesNewSession: Boolean = false,
     onBack: () -> Unit,
     onDismiss: () -> Unit,
@@ -207,6 +224,14 @@ private fun ChatModelPickerTitle(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = GimiListDefaults.HorizontalPadding),
+            )
+        }
+        if (serviceId == null && showWebSearchNotice) {
+            Text(
+                text = stringResource(R.string.chatbot_web_search_unavailable_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = GimiListDefaults.HorizontalPadding, vertical = 4.dp),
             )
         }
         if (modelSwitchCreatesNewSession) {
@@ -252,6 +277,7 @@ private fun ChatModelPickerBody(
     onThinkingEnabledChange: (Boolean) -> Unit,
     onSelectService: (String?) -> Unit,
     lockedVendor: String? = null,
+    webSearchSupported: ((EnabledModelRow) -> Boolean)? = null,
     modifier: Modifier = Modifier,
 ) {
     val providers = options
@@ -270,6 +296,7 @@ private fun ChatModelPickerBody(
             onReasoningEffortChange = onReasoningEffortChange,
             onThinkingEnabledChange = onThinkingEnabledChange,
             onPick = onPick,
+            webSearchSupported = webSearchSupported,
             modifier = modifier.fillMaxWidth(),
         )
 
@@ -419,6 +446,7 @@ private fun ProviderModelListContent(
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
     onThinkingEnabledChange: (Boolean) -> Unit,
     onPick: (EnabledModelRow) -> Unit,
+    webSearchSupported: ((EnabledModelRow) -> Boolean)? = null,
     modifier: Modifier = Modifier,
 ) {
     val models = options.filter { it.instance.id == serviceId }
@@ -449,7 +477,11 @@ private fun ProviderModelListContent(
             }
             GimiPickerItemRow(
                 title = row.model.name,
-                subtitle = "",
+                subtitle = if (webSearchSupported != null && !webSearchSupported(row)) {
+                    stringResource(R.string.chatbot_web_search_unavailable_row)
+                } else {
+                    ""
+                },
                 secondaryTitle = secondaryTitle,
                 selected = selected,
                 onClick = { onPick(row) },
