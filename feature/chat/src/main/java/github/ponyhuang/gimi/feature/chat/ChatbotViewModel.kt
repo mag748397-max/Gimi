@@ -258,6 +258,14 @@ class ChatbotViewModel @Inject constructor(
                     }) })
                     .withDerivedUploadCapabilities()
             }.filter { instance -> instance.isEnabled && instance.connections.any { it.models.isNotEmpty() } }
+            // 目录里有已启用的对话连接、过滤后却没有任何候选：界面会显示「请先配置模型」并跳到
+            // 模型服务，与「已经配置好」矛盾。留一条日志便于定位是能力还是协议不匹配。
+            if (instances.isEmpty() && values.any { raw ->
+                    raw.isEnabled && raw.connections.any { it.capability == ServiceCapability.Conversation }
+                }
+            ) {
+                Log.w(TAG, "Chatbot 无候选模型：已启用实例的对话连接均被过滤（能力或协议不匹配）")
+            }
             if (initialized && activeId != null) assignInitialModel()
             publish()
         } }
